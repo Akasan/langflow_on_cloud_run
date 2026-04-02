@@ -1,0 +1,16 @@
+project_id          = "your-gcp-project-id"
+region              = "asia-northeast1"
+repository_id       = "langflow"
+service_name        = "langflow"
+image_name          = "langflow"
+image_tag           = "latest"
+min_instance_count  = 0
+max_instance_count  = 3
+cpu                 = "2"
+memory              = "4Gi"
+request_timeout     = 300
+allow_public_access = false
+
+# env_vars = {
+#   LANGFLOW_SECRET_KEY = "your-secret-key"
+# }
