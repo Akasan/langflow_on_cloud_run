@@ -15,12 +15,14 @@ Stages:
   stage1   Create Artifact Registry and build/push Docker image
   stage2   Deploy Cloud Run service (run after stage1)
   all      Run stage1 then stage2 sequentially
+  destroy  Destroy all infrastructure created by this script
 
 Options:
   -p, --project-id   <PROJECT_ID>   GCP project ID (required)
   -r, --region       <REGION>       GCP region (default: asia-northeast1)
   -t, --image-tag    <TAG>          Docker image tag (default: latest)
       --public                      Allow unauthenticated access to Cloud Run
+      --force                       Skip confirmation prompt (for destroy)
   -h, --help                        Show this help
 
 Examples:
@@ -32,6 +34,9 @@ Examples:
 
   # Run both stages at once
   $(basename "$0") all --project-id my-project --image-tag v1.0.0
+
+  # Destroy all infrastructure
+  $(basename "$0") destroy --project-id my-project
 EOF
   exit 1
 }
@@ -44,6 +49,7 @@ PROJECT_ID=""
 REGION="asia-northeast1"
 IMAGE_TAG="latest"
 ALLOW_PUBLIC="false"
+FORCE="false"
 
 if [[ $# -eq 0 ]]; then
   usage
@@ -58,6 +64,7 @@ while [[ $# -gt 0 ]]; do
     -r|--region)      REGION="$2";     shift 2 ;;
     -t|--image-tag)   IMAGE_TAG="$2";  shift 2 ;;
     --public)         ALLOW_PUBLIC="true"; shift ;;
+    --force)          FORCE="true"; shift ;;
     -h|--help)        usage ;;
     *) echo "Unknown option: $1"; usage ;;
   esac
@@ -158,6 +165,35 @@ run_stage2() {
 }
 
 # ---------------------------------------------------------------------------
+# Destroy: tear down all infrastructure
+# ---------------------------------------------------------------------------
+run_destroy() {
+  info "=== Destroy: Remove all infrastructure ==="
+
+  write_tfvars
+  tf_init
+
+  if [[ "${FORCE}" != "true" ]]; then
+    echo ""
+    echo "  WARNING: This will destroy ALL infrastructure for project '${PROJECT_ID}' in '${REGION}'."
+    echo "           This includes the Cloud Run service and Artifact Registry (with all images)."
+    echo ""
+    read -r -p "  Type 'yes' to confirm: " confirm
+    if [[ "${confirm}" != "yes" ]]; then
+      echo "  Aborted."
+      exit 0
+    fi
+  fi
+
+  info "Running terraform destroy..."
+  terraform -chdir="${INFRA_DIR}" destroy \
+    -input=false \
+    -auto-approve
+
+  ok "All infrastructure destroyed."
+}
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 check_deps
@@ -170,5 +206,6 @@ case "${STAGE}" in
     echo ""
     run_stage2
     ;;
+  destroy) run_destroy ;;
   *) echo "Unknown stage: ${STAGE}"; usage ;;
 esac
